@@ -16,32 +16,107 @@ uci -q commit firewall
 
 # Everything below is first-install setup only. On an upgrade the saved
 # configuration already has a WAN and must not be overwritten.
-uci -q get network.wan.device >/dev/null && exit 0
+# Changed check from network.wan.device to network.pon.device (or network.wan6.device)
+# uci -q get network.wan.device >/dev/null && exit 0
+uci -q get network.pon.device >/dev/null && exit 0
+
+# Globals (ULA prefix)
+uci set network.globals=globals
+uci set network.globals.ula_prefix='fd00::/48'
 
 # 1. LAN: Default to standard 192.168.1.1/24, gateway and DHCP server
+# Update br-lan to exclude lan1 (keep lan2, lan3, lan4)
+uci -q delete network.@device[0].ports
+uci add_list network.@device[0].ports='lan2'
+uci add_list network.@device[0].ports='lan3'
+uci add_list network.@device[0].ports='lan4'
+
+uci set network.lan.device='br-lan'
 uci set network.lan.proto='static'
 uci set network.lan.ipaddr='192.168.1.1'
 uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.ip6assign='60'
 uci -q delete network.lan.gateway
 uci -q delete network.lan.dns
 uci set dhcp.lan.ignore='0'
 uci set dhcp.lan.ra='server'
 uci set dhcp.lan.dhcpv6='server'
 
-# 2. WAN on the PON, JioFiber IPoE on VLAN 1015
-uci set network.wan=interface
-uci set network.wan.device='pon0.1015'
-uci set network.wan.proto='dhcp'
-uci set network.wan.hostname='*'
-uci set network.wan.metric='10'
+# 2. USB Tethering & Secondary WAN Interfaces
+uci set network.tether=interface
+uci set network.tether.device='usb0'
+uci set network.tether.proto='dhcp'
+uci set network.tether.metric='10'
+
+uci set network.tether_alt=interface
+uci set network.tether_alt.device='wwan0'
+uci set network.tether_alt.proto='dhcp'
+uci set network.tether_alt.metric='15'
+
+uci set network.tether_eth1=interface
+uci set network.tether_eth1.device='eth1'
+uci set network.tether_eth1.proto='dhcp'
+uci set network.tether_eth1.metric='20'
+
+# 3. WAN on the PON, JioFiber IPoE on VLAN 1015
+# --- Replaced original wan and wan6 blocks ---
+# uci set network.wan=interface
+# uci set network.wan.device='pon0.1015'
+# uci set network.wan.proto='dhcp'
+# uci set network.wan.hostname='*'
+# uci set network.wan.metric='10'
+#
+# uci set network.wan6=interface
+# uci set network.wan6.device='pon0.1015'
+# uci set network.wan6.proto='dhcpv6'
+# uci set network.wan6.reqaddress='try'
+# uci set network.wan6.reqprefix='auto'
+# ----------------------------------------------
+
+# 802.1q VLAN device for PON
+uci add network device
+uci set network.@device[-1].name='ponwan0.1015'
+uci set network.@device[-1].type='8021q'
+uci set network.@device[-1].ifname='ponwan0'
+uci set network.@device[-1].vid='1015'
+
+uci set network.pon=interface
+uci set network.pon.device='ponwan0.1015'
+uci set network.pon.proto='dhcp'
+uci set network.pon.metric='5'
+
+uci set network.pon6=interface
+uci set network.pon6.device='ponwan0.1015'
+uci set network.pon6.proto='dhcpv6'
+uci set network.pon6.reqaddress='try'
+uci set network.pon6.reqprefix='auto'
+uci set network.pon6.metric='5'
+
+# 4. Ethernet WAN Bridge & VLAN Filtering (br-wan / lan1)
+uci add network device
+uci set network.@device[-1].name='br-wan'
+uci set network.@device[-1].type='bridge'
+uci add_list network.@device[-1].ports='lan1'
+
+uci add network bridge-vlan
+uci set network.@bridge-vlan[-1].device='br-wan'
+uci set network.@bridge-vlan[-1].vlan='1'
+uci add_list network.@bridge-vlan[-1].ports='lan1:u*'
+
+uci add network device
+uci set network.@device[-1].type='8021q'
+uci set network.@device[-1].ifname='lan1'
+uci set network.@device[-1].vid='1'
+uci set network.@device[-1].name='lan1.1'
 
 uci set network.wan6=interface
-uci set network.wan6.device='pon0.1015'
 uci set network.wan6.proto='dhcpv6'
-uci set network.wan6.reqaddress='try'
-uci set network.wan6.reqprefix='auto'
+uci set network.wan6.device='br-wan.1'
+uci set network.wan6.reqprefix='no'
+uci set network.wan6.norelease='1'
+uci set network.wan6.sendclientid='hardware'
 
-# 3. Enable xPON / OMCI agent
+# 5. Enable xPON / OMCI agent
 uci -q set xpon.main.enabled='1'
 uci -q set xpon.main.netdev='pon0'
 uci -q set xpon.main.vendor_id='SCOM'
@@ -52,7 +127,7 @@ uci -q set xpon.main.software_version_1='JCOW414_R2.59'
 uci -q set xpon.main.traffic_management_option='2'
 uci -q commit xpon
 
-# 4. Wi-Fi Configuration
+# 6. Wi-Fi Configuration
 [ -f /etc/config/wireless ] || wifi config
 
 # 2.4GHz Radio (radio0)
@@ -77,7 +152,7 @@ uci -q set wireless.default_radio1.encryption='psk2'
 uci -q set wireless.default_radio1.key='openwrt123'
 uci -q set wireless.default_radio1.network='lan'
 
-# 5. Commit all changes
+# 7. Commit all changes
 uci commit network
 uci commit dhcp
 uci commit wireless
