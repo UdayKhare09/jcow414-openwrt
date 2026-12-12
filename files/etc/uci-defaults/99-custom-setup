@@ -152,6 +152,9 @@ uci -q set wireless.default_radio1.encryption='psk2'
 uci -q set wireless.default_radio1.key='openwrt123'
 uci -q set wireless.default_radio1.network='lan'
 
+uci -q set network.iface_464xlat.auto='0'
+
+
 # 7. Commit all changes
 uci commit network
 uci commit dhcp
