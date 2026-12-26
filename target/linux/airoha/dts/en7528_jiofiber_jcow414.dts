@@ -172,3 +172,14 @@
 	active-low;
 	status = "okay";
 };
+
+/*
+ * Stock JioFiber led.conf maps LED102 to GPIO21 as the BOSA TX VCC switch:
+ * GPIO21 LOW = BOSA TX supply on, HIGH = off.  Request it as an active-high
+ * "vcc-disable" line so the xPON PHY driver drives it low while powered and
+ * high when the PHY is off, matching stock R2.61 O5 (IOMUX bit21 GPIO mode,
+ * GPIO data bit21 low).
+ */
+&xpon_phy {
+	vcc-disable-gpios = <&pinctrl 21 GPIO_ACTIVE_HIGH>;
+};
