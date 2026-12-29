@@ -290,6 +290,17 @@
 
 &xpon_phy {
 	status = "okay";
+
+	/*
+	 * Stock led.conf maps LED102 to GPIO21 as the BOSA TX VCC switch
+	 * (GPIO21 LOW = TX supply on, HIGH = off). Drive it through the xPON
+	 * PHY's optional vcc-disable line: the driver holds it low while
+	 * powered and high when off, matching stock R2.61 at O5. Without this
+	 * GPIO21 floats, the first data T-CONT upstream bursts after O5 are
+	 * malformed, the EN7571 rogue latch trips and the OLT sends
+	 * Deactivate_ONU-ID ~6 s after Assign_Alloc-ID. (UdayKhare09 PR #21)
+	 */
+	vcc-disable-gpios = <&pinctrl 21 GPIO_ACTIVE_HIGH>;
 };
 
 &xpon {
@@ -306,7 +317,16 @@
 	phy-mode = "internal";
 	airoha,xpon-managed;
 
-	nvmem-cells = <&macaddr_bl 1>;
+	/*
+	 * pon0 (GPON/WAN) MUST use the base factory MAC (macaddr_bl offset 0),
+	 * i.e. the unit's label MAC. The Jio BNG keys the IPoE session off the
+	 * GPON serial (derived by the xPON driver as SCOM + the last 4 bytes of
+	 * this MAC) and the upstream source MAC. Using macaddr_bl 1 adds +1 to
+	 * the last byte (label ...:88 -> ...:89), which no longer matches the
+	 * registered subscriber, so the OLT reaches O5 but the BNG withholds the
+	 * DHCP lease. Offset 0 = correct label MAC on every unit (self-deriving).
+	 */
+	nvmem-cells = <&macaddr_bl 0>;
 	nvmem-cell-names = "mac-address";
 
 	openwrt,netdev-name = "pon0";

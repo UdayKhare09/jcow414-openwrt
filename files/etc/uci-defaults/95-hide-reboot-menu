@@ -1,0 +1,20 @@
+#!/bin/sh
+# Remove LuCI's stock "Reboot" menu entry (admin/system/reboot) so only our
+# combined "Reboot / Boot Bank" page (admin/system/jioboot) is shown. The stock
+# page is redundant - our page already has a plain Reboot button plus the
+# Reboot-to-Jio-Stock bank switch. Done at runtime (version-independent: it just
+# deletes the one key from whatever luci-mod-system ships).
+F=/usr/share/luci/menu.d/luci-mod-system.json
+if [ -f "$F" ]; then
+	ucode -e '
+		const fs = require("fs");
+		let p = "/usr/share/luci/menu.d/luci-mod-system.json";
+		let fd = fs.open(p, "r"); let d = json(fd.read("all")); fd.close();
+		if (d["admin/system/reboot"]) {
+			delete d["admin/system/reboot"];
+			let o = fs.open(p, "w"); o.write(sprintf("%J", d)); o.close();
+		}
+	'
+	rm -f /tmp/luci-indexcache* 2>/dev/null
+fi
+exit 0

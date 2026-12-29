@@ -77,6 +77,41 @@ uci -q set wireless.default_radio1.encryption='psk2'
 uci -q set wireless.default_radio1.key='openwrt123'
 uci -q set wireless.default_radio1.network='lan'
 
+# 4b. GPON subscriber identity — self-deriving, nothing hardcoded.
+#  The Jio OLT only provisions (OMCI/GEM datapath) the registered GPON serial,
+#  and the xPON driver's built-in default serial is WRONG - so we must set the
+#  real one. The real serial is SCOM + the last 4 bytes of this unit's own pon0
+#  MAC (e.g. MAC ...:4C:A6:29:88 -> SCOM4CA62988), which the DTS fix (gdm2 uses
+#  macaddr_bl 0) makes the correct label MAC. Deriving it here keeps the image
+#  device-independent: every unit computes its own correct serial. This runs in
+#  uci-defaults (before rpcd/the xpon agent), so the agent registers correctly on
+#  first boot. (To clone another subscriber: jiofiber-config clone <SN> <MAC>.)
+i=0; while [ ! -e /sys/class/net/pon0/address ] && [ "$i" -lt 15 ]; do sleep 1; i=$((i+1)); done
+pon_mac=$(cat /sys/class/net/pon0/address 2>/dev/null)
+if [ -n "$pon_mac" ]; then
+	sn="SCOM$(echo "$pon_mac" | cut -d: -f3-6 | tr -d ':' | tr 'a-f' 'A-F')"
+	uci -q set xpon.main.serial="$sn"
+	uci -q commit xpon
+	logger -t jio-setup "derived GPON serial $sn from pon0 MAC $pon_mac"
+fi
+
+# 4d. IPv6: Jio delegates only a /64 prefix via DHCPv6-PD. The OpenWrt default
+#  ip6assign=60 asks for a /60 and mismatches, so odhcpd stops advertising to
+#  the LAN. Request a /64 so LAN clients get a public GUA.
+uci set network.lan.ip6assign='64'
+
+# 4e. DNS: the Jio DHCP lease carries NO DNS server, so dnsmasq has no upstream
+#  by default. Point it at Jio's resolver + a public fallback. (The image ships
+#  https-dns-proxy/DoH, which cannot bootstrap before DNS works - leave it
+#  disabled; it is not enabled by default.)
+uci -q delete dhcp.@dnsmasq[0].doh_server
+uci -q delete dhcp.@dnsmasq[0].doh_backup_server
+uci -q delete dhcp.@dnsmasq[0].noresolv
+uci -q delete dhcp.@dnsmasq[0].server
+uci add_list dhcp.@dnsmasq[0].server='49.45.0.3'
+uci add_list dhcp.@dnsmasq[0].server='8.8.8.8'
+/etc/init.d/https-dns-proxy disable 2>/dev/null
+
 # 5. Commit all changes
 uci commit network
 uci commit dhcp
