@@ -1,0 +1,8 @@
+#!/bin/sh
+# Switch the dual-image boot flag to the Jio stock firmware (OS B / Factory)
+# and reboot. Invoked from the LuCI "Reboot to Jio Stock" button.
+logger -t jioboot "switching boot bank to Jio stock (factory) and rebooting"
+/sbin/en75_chboot factory 2>&1 | logger -t jioboot
+sync
+sleep 1
+/sbin/reboot

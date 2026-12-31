@@ -40,7 +40,21 @@ case "$1" in
         uci set xpon.main.software_version_0='JCOW414_R2.59'
         uci set xpon.main.software_version_1='JCOW414_R2.59'
         uci set xpon.main.traffic_management_option='2'
-        uci -q delete xpon.main.serial
+
+        # Derive the GPON serial from this unit's own pon0 MAC:
+        #   serial = SCOM + the last 4 MAC bytes (uppercase hex).
+        # The xPON driver's built-in default serial is WRONG, and the Jio OLT
+        # only provisions (OMCI/GEM datapath) the registered serial - so it must
+        # be the real one. Deriving it keeps the build device-independent.
+        PON_MAC=$(cat /sys/class/net/pon0/address 2>/dev/null)
+        if [ -n "$PON_MAC" ]; then
+            SN="SCOM$(echo "$PON_MAC" | cut -d: -f3-6 | tr -d ':' | tr 'a-f' 'A-F')"
+            echo "    Derived GPON serial: $SN (from MAC $PON_MAC)"
+            uci set xpon.main.serial="$SN"
+        else
+            echo "    WARNING: pon0 MAC not readable; leaving serial unset"
+            uci -q delete xpon.main.serial
+        fi
         uci -q delete xpon.main.password
         uci commit xpon
 

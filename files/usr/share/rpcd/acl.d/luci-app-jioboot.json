@@ -1,0 +1,16 @@
+{
+	"luci-app-jioboot": {
+		"description": "Reboot and switch boot bank to Jio stock",
+		"read": {
+			"file": {
+				"/sbin/en75_chboot check": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/sbin/reboot": [ "exec" ],
+				"/usr/libexec/jioboot-to-stock": [ "exec" ]
+			}
+		}
+	}
+}

@@ -1,0 +1,13 @@
+{
+	"admin/system/jioboot": {
+		"title": "Reboot / Boot Bank",
+		"order": 90,
+		"action": {
+			"type": "view",
+			"path": "jioboot/boot"
+		},
+		"depends": {
+			"acl": [ "luci-app-jioboot" ]
+		}
+	}
+}
